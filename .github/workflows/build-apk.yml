@@ -8,8 +8,8 @@ jobs:
     runs-on: ubuntu-latest
     env:
       JAVA_HOME: /usr/lib/jvm/temurin-17-jdk-amd64
-      ANDROID_SDK_ROOT: /home/runner/.buildozer/android/platform/android-sdk
-      ANDROID_HOME: /home/runner/.buildozer/android/platform/android-sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,13 +21,29 @@ jobs:
           sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev libltdl-dev
       - name: Install Buildozer
         run: pip install --upgrade pip wheel setuptools cython==0.29.36 buildozer
+      - name: Prepare Android SDK build-tools
+        run: |
+          SDK_TARGET="/home/runner/.buildozer/android/platform/android-sdk"
+          mkdir -p "$SDK_TARGET"
+          CMDLINE=""
+          for p in \
+            "/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager" \
+            "/usr/local/lib/android/sdk/cmdline-tools/bin/sdkmanager" \
+            "/usr/local/lib/android/sdk/tools/bin/sdkmanager"; do
+            if [ -x "$p" ]; then CMDLINE="$p"; break; fi
+          done
+          if [ -n "$CMDLINE" ]; then
+            yes | "$CMDLINE" --sdk_root="$SDK_TARGET" "platforms;android-33" "build-tools;33.0.2" || true
+          fi
+          if [ -d "/usr/local/lib/android/sdk/build-tools" ] && [ ! -d "$SDK_TARGET/build-tools" ]; then
+            ln -s /usr/local/lib/android/sdk/build-tools "$SDK_TARGET/build-tools"
+          fi
+          if [ -d "/usr/local/lib/android/sdk/platforms" ] && [ ! -d "$SDK_TARGET/platforms" ]; then
+            ln -s /usr/local/lib/android/sdk/platforms "$SDK_TARGET/platforms"
+          fi
       - name: Build APK
         run: |
-          yes | buildozer android debug || true
-          SDK_DIR="/home/runner/.buildozer/android/platform/android-sdk"
-          if [ -d "$SDK_DIR/cmdline-tools/latest/bin" ]; then
-            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" "platforms;android-33" "build-tools;33.0.2"
-          fi
+          sed -i 's/^#\?android\.build_tools_version.*/android.build_tools_version = 33.0.2/' buildozer.spec || true
           buildozer android debug
       - name: Upload APK
         uses: actions/upload-artifact@v4
